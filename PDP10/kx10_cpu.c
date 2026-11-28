@@ -13847,12 +13847,17 @@ tim_srv(UNIT * uptr)
 
     /* See if we are counting to overflow or period */
     if (tim_val & 0100000) {
-        tim_val = 020000 | tim_per;
-        us = (double)((010000 - tim_per) * 10);
+        /* The counter reached the period: done, and it counts again
+           from zero, so the interrupts come once a period (TOPS-20
+           sets a period of 1 ms and only clears done at each one).
+           Done still set from the last period: overflow. */
+        if (tim_val & 020000)
+            tim_val |= 010000;
+        tim_val = (tim_val & 070000) | 0120000;
     } else {
-        tim_val = 0130000;
-        us = (double)(tim_per * 10);
+        tim_val = (tim_val & 040000) | 0130000;
     }
+    us = (double)((tim_per ? tim_per : 010000) * 10);
     set_interrupt(4 << 2, mtr_irq);
     (void)sim_activate_after_d(uptr, us);
     return SCPE_OK;
