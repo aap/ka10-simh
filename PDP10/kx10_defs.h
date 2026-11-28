@@ -459,6 +459,13 @@ extern int      Mem_write_byte(int n, uint16 *data);
  */
 extern int      Mem_read_word(t_addr addr, uint64 *data, int ept);
 extern int      Mem_write_word(t_addr addr, uint64 *data, int ept);
+#if KL
+/* Map an executive virtual address (with section on a KL10B), for
+   devices that transfer through the pager.  Returns 1 on failure. */
+extern int      exec_page_lookup_sect(t_addr addr, int wr, t_addr *loc);
+/* Flag for a device interrupt vector that is a physical address */
+#define IRQ_PHYS        020000000000
+#endif
 
 #if MPX_DEV
 extern void set_interrupt_mpx(int dev, int lvl, int mpx);

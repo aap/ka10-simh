@@ -2978,6 +2978,66 @@ int exec_page_lookup(t_addr addr, int wr, t_addr *loc)
     return 0;
 }
 
+/*
+ * Executive virtual address for a device that transfers through the
+ * pager (the AN20's word transfers and interrupt vector).  On a KL10B
+ * the section is in bits 13-17 of addr.  The processor's page fail
+ * state is left alone.  Returns 1 if the page is not accessible.
+ */
+int exec_page_lookup_sect(t_addr addr, int wr, t_addr *loc)
+{
+    int      data;
+    int      page = (RMASK & addr) >> 9;
+    int      s = QKLB ? (int)((addr >> 18) & 037) : 0;
+    int      sav_sect = sect;
+    int      sav_pf = page_fault;
+    uint64   sav_fd = fault_data;
+
+    if (!page_enable) {
+        *loc = addr;
+        return 0;
+    }
+    if (!t20_page)
+        return exec_page_lookup(addr & RMASK, wr, loc);
+    data = e_tlb[page];
+    if (QKLB && ((data >> 18) & 037) != s)
+        data = 0;
+    if (data == 0) {
+        sect = s;
+        data = load_tlb(0, page, wr);
+        sect = sav_sect;
+        if (data == 0) {
+            page_fault = sav_pf;
+            fault_data = sav_fd;
+            return 1;
+        }
+    }
+    if ((data & KL_PAG_A) == 0) {
+        page_fault = sav_pf;
+        fault_data = sav_fd;
+        return 1;
+    }
+    if (wr && (data & KL_PAG_W) == 0) {
+        if ((data & KL_PAG_S) == 0) {
+            page_fault = sav_pf;
+            fault_data = sav_fd;
+            return 1;
+        }
+        /* First write: mark the page modified, as page_lookup does */
+        if ((cst & PG_MASK)) {
+            int  pg = data & 017777;
+            uint64 cst_val = M[(cst & PG_MASK) + pg];
+            M[(cst & PG_MASK) + pg] = (cst_msk & cst_val) | cst_dat | 1;
+        }
+        data |= KL_PAG_W;
+        e_tlb[page] = data;
+    }
+    page_fault = sav_pf;
+    fault_data = sav_fd;
+    *loc = ((data & 017777) << 9) + (addr & 0777);
+    return 0;
+}
+
 int Mem_examine_word(int n, int wrd, uint64 *data) {
     t_addr   addr = 0144 + (8 * n) + eb_ptr;
 
@@ -5043,6 +5103,11 @@ st_pi:
                 break;
             }
         }
+#if KL
+        if (AB & IRQ_PHYS)      /* Device gave a physical address */
+            AB &= ~IRQ_PHYS;
+        else
+#endif
         if (AB & RSIGN)
             AB &= 0777;
         else
