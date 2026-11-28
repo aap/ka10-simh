@@ -197,6 +197,9 @@ DEVICE *sim_devices[] = {
 #if NUM_DEVS_NIA > 0
     &nia_dev,
 #endif
+#if NUM_DEVS_AN > 0
+    &an_dev,
+#endif
 #if NUM_DEVS_CH10 > 0
     &ch10_dev,
 #endif

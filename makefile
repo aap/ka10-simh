@@ -1613,6 +1613,7 @@ KL10 = ${KL10D}/kx10_cpu.c ${KL10D}/kx10_sys.c ${KL10D}/kx10_df.c \
 	${KL10D}/kx10_rp.c ${KL10D}/kx10_tu.c ${KL10D}/kx10_rs.c \
 	${KL10D}/kx10_imp.c ${KL10D}/kl10_fe.c ${KL10D}/ka10_pd.c \
 	${KL10D}/ka10_ch10.c ${KL10D}/kl10_nia.c ${KL10D}/kx10_disk.c \
+    ${KL10D}/kl10_an.c \
     ${KL10D}/kl10_dn.c ${IMPUDP}
 KL10_OPT = -DKL=1 -DUSE_INT64 -DVM_IMPTIP -I ${KL10D} -DUSE_SIM_CARD ${NETWORK_OPT} 
 ifneq (${PIDP10},)

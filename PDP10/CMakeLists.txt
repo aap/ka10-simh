@@ -146,6 +146,7 @@ add_simulator(pdp10-kl
         ${KL10D}/ka10_pd.c
         ${KL10D}/ka10_ch10.c
         ${KL10D}/kl10_nia.c
+        ${KL10D}/kl10_an.c
         ${KL10D}/kx10_disk.c
         ${KL10D}/kl10_dn.c
         ${IMPUDP}

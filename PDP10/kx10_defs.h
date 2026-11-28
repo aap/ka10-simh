@@ -489,6 +489,7 @@ extern DEVICE   dte_dev;
 extern DEVICE   lp20_dev;
 extern DEVICE   tty_dev;
 extern DEVICE   nia_dev;
+extern DEVICE   an_dev;
 #else
 extern DEVICE   cty_dev;
 #endif
@@ -776,6 +777,7 @@ extern void ka10_lights_clear_aux (int);
 #define NUM_LINES_TTY   64
 #define NUM_DEVS_NIA    1
 #define NUM_DEVS_DN     0
+#define NUM_DEVS_AN     1
 #elif KS
 #define NUM_DEVS_LP20   1
 #define NUM_DEVS_DZ     4
