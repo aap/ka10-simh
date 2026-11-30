@@ -1544,6 +1544,18 @@ t_stat imp_tim_srv(UNIT * uptr)
 {
     sim_activate_after(uptr, 1000000);              /* come back once per second */
 
+    if (imp_unit[0].flags & UNIT_NCP) {
+#if !KS
+        /* The WAITS interface has no host-ready control, so the line is
+           up all the time; tell an IMP that was restarted.  (The KS10
+           has no WAITS interface.) */
+        if (GET_DTYPE(imp_unit[0].flags) == TYPE_WAITS &&
+            (imp_unit[0].STATUS & IMPHR))
+            imp_send_host_ready(&imp_dev, &imp_data);
+#endif
+        return SCPE_OK;
+    }
+
     imp_dhcp_timer(&imp_data);
     imp_arp_age(&imp_data);
 #if KS
@@ -3397,6 +3409,7 @@ t_stat imp_attach(UNIT* uptr, CONST char* cptr)
         /* Don't do the Ethernet stuff below. */
         uptr->flags |= UNIT_ATT;
         sim_activate(uptr, 1000);        /* Start looking for messages. */
+        sim_activate_after(&imp_unit[2], 1000000);    /* Host-ready refresh (WAITS) */
         return SCPE_OK;
     }
 
