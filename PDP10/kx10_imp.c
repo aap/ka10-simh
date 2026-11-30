@@ -1424,6 +1424,11 @@ checksumadjust(uint8 *chksum, uint8 *optr,
 
 t_stat imp_eth_srv(UNIT * uptr)
 {
+    /* With the IMP emulator (NCP), unit 0 polls for messages itself and
+       knows when the host can take the next one; polling here as well
+       read messages into the buffer of one the host was still reading. */
+    if (imp_unit[0].flags & UNIT_NCP)
+        return SCPE_OK;
     sim_clock_coschedule(uptr, 1000);              /* continue poll */
 
     imp_timer_task(&imp_data);
