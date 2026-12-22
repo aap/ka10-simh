@@ -3505,6 +3505,19 @@ t_stat imp_attach(UNIT* uptr, CONST char* cptr)
 t_stat imp_detach(UNIT* uptr)
 {
     if (uptr->flags & UNIT_ATT) {
+#if !KS
+        /* The host lets go of its line (the simulator leaves, or the
+           interface is detached): its ready line drops, as when a real
+           machine is switched off.  Over UDP the IMP learns that only
+           from a datagram, so one goes out; the IMP then takes the host
+           for down at once, instead of a host that is ready and never
+           answers. */
+        if ((uptr->flags & UNIT_NCP) && (uptr->STATUS & IMPHR)) {
+            uint16 flags = 0;
+            (void)udp_send (&imp_dev, imp_data.link, &flags, 1);
+            uptr->STATUS &= ~IMPHR;
+        }
+#endif
         if (uptr->flags & UNIT_NCP)
             udp_release (&imp_dev, imp_data.link);
         /* If DHCP, release our IP address */
