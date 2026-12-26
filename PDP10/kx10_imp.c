@@ -1184,7 +1184,7 @@ t_stat imp_srv(UNIT * uptr)
                   uba_set_irq(dibp, dibp->uba_vect + 4);
                }
                sim_debug(DEBUG_DETAIL, &imp_dev, "IMP out npr failed\n");
-               return SCPE_OK;
+               goto poll;              /* Still look for messages. */
            }
            imp_data.sbuffer[uptr->OPOS >> 3] = (wd & 0377);
            uptr->OPOS += 8;
@@ -1202,7 +1202,7 @@ t_stat imp_srv(UNIT * uptr)
                   uba_set_irq(dibp, dibp->uba_vect + 4);
                }
                sim_debug(DEBUG_DETAIL, &imp_dev, "IMP out npr failed\n");
-               return SCPE_OK;
+               goto poll;              /* Still look for messages. */
            }
            imp_data.sbuffer[uptr->OPOS >> 3] = (wd64 >> 28) & 0377;
            uptr->OPOS += 8;
@@ -1228,7 +1228,7 @@ t_stat imp_srv(UNIT * uptr)
                uba_set_irq(dibp, dibp->uba_vect + 4);
             }
             sim_debug(DEBUG_DETAIL, &imp_dev, "IMP oba overflow\n");
-            return SCPE_OK;
+            goto poll;              /* Still look for messages. */
         }
         if (imp_owcnt == 0) {
             imp_ocsr |= CSR_RDY;
@@ -1256,7 +1256,7 @@ t_stat imp_srv(UNIT * uptr)
                uba_set_irq(dibp, dibp->uba_vect);
             }
             sim_debug(DEBUG_DETAIL, &imp_dev, "IMP oba overflow\n");
-            return SCPE_OK;
+            goto poll;              /* Still look for messages. */
         }
         switch (GET_DTYPE(uptr->flags)) {
         case TYPE_UNI:
@@ -1272,7 +1272,7 @@ t_stat imp_srv(UNIT * uptr)
                   uba_set_irq(dibp, dibp->uba_vect);
                }
                sim_debug(DEBUG_DETAIL, &imp_dev, "IMP in npr failed\n");
-               return SCPE_OK;
+               goto poll;              /* Still look for messages. */
            }
            sim_debug(DEBUG_DETAIL, &imp_dev, "IMP rec %04x %07o %06o %06o\n",
                wd, pa, imp_owcnt, imp_ocsr);
@@ -1294,7 +1294,7 @@ t_stat imp_srv(UNIT * uptr)
                   uba_set_irq(dibp, dibp->uba_vect);
                }
                sim_debug(DEBUG_DETAIL, &imp_dev, "IMP out npr failed\n");
-               return SCPE_OK;
+               goto poll;              /* Still look for messages. */
            }
            imp_iba += 2;
            imp_iwcnt++;
@@ -1377,11 +1377,14 @@ t_stat imp_srv(UNIT * uptr)
         !(GET_DTYPE(uptr->flags) == TYPE_BBN && (uptr->STATUS & IMPLW)) &&
         !(GET_DTYPE(uptr->flags) == TYPE_WAITS && (uptr->STATUS & (IMPLW|WA_LISTEN)) != WA_LISTEN))
         imp_packet_in(&imp_data);
+#if KS
+poll:
+#endif
     /* Nothing else looks for messages from the IMP emulator while the
        host is idle. */
     if ((uptr->flags & (UNIT_NCP|UNIT_ATT)) == (UNIT_NCP|UNIT_ATT) &&
         !sim_is_active(uptr))
-        sim_clock_coschedule(uptr, tmxr_poll);   /* With the clock, so the CPU can idle. */
+        sim_clock_coschedule(uptr, 0);   /* At the next clock tick, so the CPU can idle. */
     return SCPE_OK;
 }
 
@@ -3377,6 +3380,12 @@ t_stat imp_reset (DEVICE *dptr)
 #endif
     if (imp_unit[0].flags & UNIT_ATT)
         sim_activate_after(&imp_unit[2], 1000000);    /* Start Timer service */
+    /* RUN and BOOT empty the event queue before the reset: with the IMP
+       emulator nothing would look for its messages again until the host
+       touched the interface. */
+    if ((imp_unit[0].flags & (UNIT_NCP|UNIT_ATT)) == (UNIT_NCP|UNIT_ATT) &&
+        !sim_is_active(&imp_unit[0]))
+        sim_activate(&imp_unit[0], 1000);
     return SCPE_OK;
 }
 
