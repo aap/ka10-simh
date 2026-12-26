@@ -843,6 +843,22 @@ RTC *rtc = &rtcs[tmr];
 return sim_rtcn_calb (rtc->hz, tmr);
 }
 
+/* The idle rate (cycles per millisecond while not idling) is never taken */
+/* below the pre-calibrated execution rate.  A clock that starts after the */
+/* pre-calibration (the KA10's: its rate is still 0 then) begins at 1      */
+/* instruction per tick and needs a few seconds to find its pace; its      */
+/* first seconds without idling measured a few cycles per millisecond, and */
+/* the rate is only measured again in a second without any idling.        */
+static void _sim_idle_rate_floor (void)
+{
+uint32 floor_ms = (uint32)(sim_precalibrate_ips / 1000);
+
+if (sim_idle_cyc_ms < floor_ms) {
+    sim_idle_cyc_ms = floor_ms;
+    sim_idle_cyc_sleep = floor_ms * sim_idle_rate_ms;
+    }
+}
+
 int32 sim_rtcn_calb (uint32 ticksper, int32 tmr)
 {
 uint32 new_rtime, delta_rtime, last_idle_pct, catchup_ticks_curr;
@@ -974,6 +990,7 @@ if ((last_idle_pct == 0) && (delta_rtime != 0)) {
     sim_idle_cyc_ms = (uint32)((new_gtime - rtc->gtime) / delta_rtime);
     if ((sim_idle_rate_ms != 0) && (delta_rtime > 1))
         sim_idle_cyc_sleep = (uint32)((new_gtime - rtc->gtime) / (delta_rtime / sim_idle_rate_ms));
+    _sim_idle_rate_floor ();
     }
 if (sim_asynch_timer || (catchup_ticks_curr > 0)) {
     /* An asynchronous clock or when catchup ticks have  */
@@ -1544,8 +1561,9 @@ return SCPE_OK;
 
 t_bool sim_idle (uint32 tmr, int sin_cyc)
 {
-uint32 w_ms, w_idle, act_ms;
+uint32 w_ms, w_idle, act_ms, tick_ms;
 int32 act_cyc;
+t_bool stale;
 static t_bool in_nowait = FALSE;
 double cyc_since_idle;
 RTC *rtc = &rtcs[tmr];
@@ -1604,6 +1622,7 @@ if (sim_idle_cyc_ms == 0) {
     sim_idle_cyc_ms = (rtc->currd * rtc->hz) / 1000;/* cycles per msec */
     if (sim_idle_rate_ms != 0)
         sim_idle_cyc_sleep = (rtc->currd * rtc->hz) / (1000 / sim_idle_rate_ms);/* cycles per minimum sleep */
+    _sim_idle_rate_floor ();
     }
 if ((sim_idle_rate_ms == 0) || (sim_idle_cyc_ms == 0)) {/* not possible? */
     sim_interval -= sin_cyc;
@@ -1611,6 +1630,23 @@ if ((sim_idle_rate_ms == 0) || (sim_idle_cyc_ms == 0)) {/* not possible? */
     return FALSE;
     }
 w_ms = (uint32) sim_interval / sim_idle_cyc_ms;         /* ms to wait */
+/* The next event is never further away than the calibrated clock's next */
+/* tick.  A wait of more than two ticks means that sim_idle_cyc_ms is     */
+/* stale: it is taken at the first idle, and later only from a second    */
+/* without idling.  A clock that starts after the pre-calibration begins */
+/* at 1 instruction per tick and finds its pace in a few seconds; an     */
+/* idle in those seconds leaves a few cycles per millisecond, sleeps of  */
+/* seconds per tick, a calibration that gives up ("gap too big") and a   */
+/* system that, as long as it idles in every second, stays that slow.    */
+/* Then sleep until the tick by the clock's own time line, and let the   */
+/* event come.                                                           */
+tick_ms = (rtc->hz != 0) ? (1000 + rtc->hz - 1) / rtc->hz : 0;
+stale = (tick_ms != 0) && (rtc->currd > 0) && (w_ms > 2 * tick_ms);
+if (stale) {
+    w_ms = (uint32)((sim_interval * 1000.0) / ((double)rtc->currd * rtc->hz));
+    if (w_ms > tick_ms)
+        w_ms = tick_ms;
+    }
 /* When the host system has a clock tick which is less frequent than the    */
 /* simulated system's clock, idling will cause delays which will miss       */
 /* simulated clock ticks.  To accomodate this, and still allow idling, if   */
@@ -1642,6 +1678,8 @@ if (cyc_since_idle > sim_idle_cyc_sleep)
     act_cyc -= sim_idle_cyc_sleep / 2;                  /* account for half an interval's worth of cycles */
 else
     act_cyc -= (int32)cyc_since_idle;                   /* account for cycles executed */
+if (stale)                                              /* slept until the tick: */
+    act_cyc = sim_interval;                             /* the event is due */
 sim_interval = sim_interval - act_cyc;                  /* count down sim_interval to reflect idle period */
 sim_idle_end_time = sim_gtime();                        /* save idle completed time */
 if (sim_clock_queue == QUEUE_LIST_END)
